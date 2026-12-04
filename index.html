@@ -99,7 +99,7 @@ button:focus-visible{ outline:3px solid var(--mint); outline-offset:3px; }
     <div class="pick">
       <button class="char" data-char="soley" aria-pressed="false">
         <canvas class="pv" data-char="soley"></canvas>
-        <span class="nm">Sóley</span><span class="hp">5 hearts</span>
+        <span class="nm">Sóley</span><span class="hp">7 hearts</span>
       </button>
       <button class="char" data-char="loa" aria-pressed="false">
         <canvas class="pv" data-char="loa"></canvas>
@@ -147,7 +147,7 @@ const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: r
 
 /* ---------- Characters ---------- */
 const CHARS = {
-  soley: { name: 'Sóley', lives: 5,  speed: 1,    easy: false, trail: ['rgba(232,70,170,.8)', 'rgba(170,90,230,.8)'],  burst: ['#d02a8a', '#8a2bb8', '#1f8fc4'] },
+  soley: { name: 'Sóley', lives: 7,  speed: 1,    easy: false, trail: ['rgba(232,70,170,.8)', 'rgba(170,90,230,.8)'],  burst: ['#d02a8a', '#8a2bb8', '#1f8fc4'] },
   loa:   { name: 'Lóa',   lives: 10, speed: 0.82, easy: true,  trail: ['rgba(190,120,255,.85)', 'rgba(255,210,90,.85)'], burst: ['#9b5de5', '#ffd23f', '#f15bb5'] },
   katla: { name: 'Katla', lives: 10, speed: 0.7, easy: true, simple: true, trail: ['rgba(255,170,210,.85)', 'rgba(255,240,170,.85)'], burst: ['#ff8fc7', '#ffe08a', '#9ad7ff'] }
 };
