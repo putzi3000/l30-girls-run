@@ -160,7 +160,9 @@ let SPEED, G, JUMP, PAD, ORB, VMAX, SPK, BUF, INV, ORBR;
 /* Easier mode slows time down evenly, so every jump covers the same distance, just with more time to react */
 function applyPhysics(){
   const c = CHARS[charKey], k = c.speed;
-  SPEED = 8.6 * k; G = 83 * k * k; JUMP = 18.7 * k; PAD = 27 * k; ORB = 19 * k; VMAX = 32 * k;
+  /* AIR stretches every jump in time: same height, ~12% more distance */
+  const AIR = 1.12;
+  SPEED = 8.6 * k; G = 83 * k * k / (AIR * AIR); JUMP = 18.7 * k / AIR; PAD = 27 * k / AIR; ORB = 19 * k / AIR; VMAX = 32 * k / AIR;
   SPK  = c.easy ? { l: 0.36, r: 0.64, h: 0.45 } : { l: 0.3, r: 0.7, h: 0.55 };
   BUF  = c.easy ? 0.2 : 0.12;
   INV  = c.easy ? 2 : 1.3;
