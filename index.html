@@ -134,7 +134,7 @@ button:focus-visible{ outline:3px solid var(--mint); outline-offset:3px; }
     <p class="intro">Tap to jump. Hold your finger down and she jumps over the spikes at just the right moment. Touch a gold ring in mid-air for a boost.</p>
     <p class="hint">Turn your phone sideways for a wider view.</p>
   </div>
-  <p class="ver">Version 1.4 · 5 Dec 2026</p>
+  <p class="ver">Version 1.5 · 5 Dec 2026</p>
 </div>
 
 <div class="overlay" id="paused" hidden>
@@ -649,7 +649,7 @@ function resetPlayer(){
   buildLevel(charKey);
   camY = 0; particles = []; simT = 0; pressAt = -9; acc = 0;
   maxLives = CHARS[charKey].lives; lives = maxLives; invuln = 0; renderHearts(); applyPhysics();
-  plan = null;
+  plan = null; queued = null;
 }
 function renderHearts(){
   const path = 'M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3.1 4.5 6.8 4.5c2.1 0 3.6 1.2 5.2 3 1.6-1.8 3.1-3 5.2-3 3.7 0 5.9 3.8 4.4 7.2C19.5 16.4 12 21 12 21z';
@@ -740,6 +740,11 @@ function step(dt){
 
   const tap = simT - pressAt < BUF;
   if (!p.onGround || !held) plan = null;
+  if (!p.onGround) queued = null;
+  /* a short tap that had to wait for a safe moment still jumps, even after the finger is lifted */
+  if (p.onGround && !held && queued !== null && !tap){
+    if (p.x >= queued){ p.vy = JUMP; p.onGround = false; queued = null; }
+  }
   if (p.onGround && tap && !held){ p.vy = JUMP; p.onGround = false; pressAt = -9; plan = null; }
   else if (p.onGround && held){
     if (!plan || p.x >= plan.recheckX) plan = makePlan();
@@ -747,15 +752,15 @@ function step(dt){
     if (tap){
       pressAt = -9;
       if (jumpScore(p.x) >= 0.1){ p.vy = JUMP; p.onGround = false; plan = null; }
-      else if (plan.first !== undefined) plan.jumpX = plan.first;
+      else if (plan.first !== undefined){ plan.jumpX = plan.first; queued = plan.first; }
     }
-    if (p.onGround && p.x >= plan.jumpX){ p.vy = JUMP; p.onGround = false; plan = null; }
+    if (p.onGround && p.x >= plan.jumpX){ p.vy = JUMP; p.onGround = false; plan = null; queued = null; }
   }
   if (p.x >= FINISH) win();
 }
 
 /* ---------- Smart hold: while the finger stays down, time each jump so the arc is centred over the danger ahead ---------- */
-let plan = null;
+let plan = null, queued = null;
 function simulate(x, y, jumpX, maxX){
   let vy = 0, onG = true, jumped = false, margin = 9, i0 = 0;
   const usedPad = new Set(), usedOrb = new Set();
