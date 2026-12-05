@@ -64,6 +64,12 @@ p{ margin:0 0 14px; line-height:1.5; color:var(--muted); font-size:15px; }
 .btn.ghost{ background:transparent; color:var(--ink); box-shadow:inset 0 0 0 2px var(--track); margin-top:10px; }
 .row{ display:flex; flex-direction:column; align-items:center; gap:4px; }
 .best{ margin:14px 0 0; font-size:14px; }
+#scoreBox{ margin:0 auto 16px; max-width:260px; text-align:left; }
+.srow{ display:flex; justify-content:space-between; gap:12px; padding:4px 0; font-size:15px; color:var(--muted); }
+.srow b{ color:var(--ink); font-weight:600; }
+.srow.tot{ border-top:2px solid var(--track); margin-top:4px; padding-top:8px; font-size:18px; color:var(--ink); }
+.srow.tot b{ font-family:Bungee,Impact,"Arial Black",sans-serif; font-weight:400; color:var(--gold); font-size:22px; }
+.sbest{ text-align:center; font-size:13px; color:var(--mint); margin-top:6px; }
 .intro{ font-size:14px; }
 .hint{ display:none; margin:10px 0 0; font-size:13px; }
 @media (orientation: portrait){ .hint{ display:block; } }
@@ -134,7 +140,7 @@ button:focus-visible{ outline:3px solid var(--mint); outline-offset:3px; }
     <p class="intro">Tap to jump. Hold your finger down and she jumps over the spikes at just the right moment. Touch a gold ring in mid-air for a boost.</p>
     <p class="hint">Turn your phone sideways for a wider view.</p>
   </div>
-  <p class="ver">Version 1.5 · 5 Dec 2026</p>
+  <p class="ver">Version 1.6 · 5 Dec 2026</p>
 </div>
 
 <div class="overlay" id="paused" hidden>
@@ -151,6 +157,7 @@ button:focus-visible{ outline:3px solid var(--mint); outline-offset:3px; }
   <div class="card">
     <h2 id="doneTitle">Level complete</h2>
     <p id="doneTxt"></p>
+    <div id="scoreBox"></div>
     <div class="row">
       <button class="btn" id="nextBtn">Next level</button>
       <button class="btn" id="againBtn">Play again</button>
@@ -263,7 +270,7 @@ let levelIdx = Math.min(store.get('sl-level', 0), LEVELS.length - 1);
 let unlocked = store.get('sl-unlocked', 0);
 if (levelIdx > unlocked) levelIdx = 0;
 const objects = [];
-let FINISH = 0;
+let FINISH = 0, EDGE_X = 0, POLE_X = 0;
 /* In easy mode, any row of 3+ spikes is cut down to 2 – unless a yellow jump pad sits right before it */
 function buildLevel(key){
   const ch = CHARS[key], easy = ch.easy && !ch.simple;
@@ -281,10 +288,28 @@ function buildLevel(key){
     });
     cursor += len;
   }
+  /* finish: a staircase up to a rainbow pole (jump high at the top edge for the best score) */
+  const GOAL = ["....############.......................",
+                "........########.......................",
+                "............####......................."];
+  GOAL.forEach((row, h) => { for (let i = 0; i < row.length; i++) if (row[i] === '#') objects.push({ t: 'block', x: cursor + i, y: h, used: false }); });
+  EDGE_X = cursor + 16; POLE_X = cursor + 19;
   objects.sort((a, b) => a.x - b.x);
-  FINISH = cursor - 4;
+  FINISH = POLE_X - 0.97;
 }
 buildLevel('soley');
+
+/* ---------- Rainbow pole score bands (height where she touches the pole) ---------- */
+const POLE_H = 6;
+const BANDS = [
+  { from: 5.35, pts: 5000, word: 'PERFECT!', color: '#b45cff' },
+  { from: 4.5, pts: 3000, word: 'Amazing!', color: '#3d7bff' },
+  { from: 3.5, pts: 2000, word: 'Super!',   color: '#2fc463' },
+  { from: 2.5, pts: 1000, word: 'Great!',   color: '#ffd23f' },
+  { from: 1.5, pts: 500,  word: 'Good!',    color: '#ff9a3c' },
+  { from: -9,  pts: 200,  word: 'Nice!',    color: '#ff4f6b' }
+];
+const bandFor = h => BANDS.find(b => h >= b.from);
 
 /* ---------- Canvas sizing ---------- */
 let W, H, T, groundY, playerSX, skyGrad, beachSky, stars = [];
@@ -381,6 +406,11 @@ function sfx(k){
   else if (k === 'hit'){ noise(t, 0.3, 0.15, 900); tone('square', 520, t, 0.15, 0.18, 200, 1500); }
   else if (k === 'pad'){ tone('triangle', 500, t, 0.25, 0.18, 1200); }
   else if (k === 'orb'){ tone('triangle', 700, t, 0.22, 0.15, 1400); }
+  else if (k.startsWith('goal')){
+    const lvl = 5 - +k.slice(4), notes = [0, 4, 7, 12, 16, 19, 24].slice(0, 2 + lvl);
+    notes.forEach((n, j) => tone('square', mf(72 + n), t + j * 0.09, 0.12, 0.25, null, 3500));
+    [0, 4, 7, 12].forEach((n, j) => tone('triangle', mf(72 + n), t + notes.length * 0.09 + 0.15 + j * 0.02, 0.1, 0.9, null, 4000));
+  }
   else if (k === 'win'){ [0,4,7,12].forEach((n, j) => tone('square', mf(69 + n), t + j * 0.1, 0.12, 0.3, null, 3000)); }
 }
 const ICON_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>';
@@ -659,7 +689,7 @@ function renderHearts(){
   el.setAttribute('aria-label', `${lives} ${lives === 1 ? 'life' : 'lives'} left`);
 }
 function startAttempt(){
-  attempts++; resetPlayer(); state = 'play';
+  attempts++; resetPlayer(); state = 'play'; goal = null;
   $('menu').hidden = true; $('hud').hidden = false; startMusic();
 }
 function burst(x, y, n, color, power){
@@ -686,8 +716,15 @@ function die(){
   if (pc > best){ best = pc; store.set(bestKey(), best); }
 }
 function win(){
-  state = 'won'; stopMusic(); sfx('win');
+  state = 'won';
   best = 100; store.set(bestKey(), 100);
+  const total = goal.bonus + goal.hearts, sk = 'sl-score-' + levelIdx, prevBest = store.get(sk, 0);
+  if (total > prevBest) store.set(sk, total);
+  $('scoreBox').innerHTML =
+    `<div class="srow"><span>Rainbow bonus</span><b>${goal.bonus.toLocaleString('en')}</b></div>` +
+    `<div class="srow"><span>Hearts left: ${lives} \u00d7 200</span><b>${goal.hearts.toLocaleString('en')}</b></div>` +
+    `<div class="srow tot"><span>Score</span><b>${total.toLocaleString('en')}</b></div>` +
+    `<div class="sbest">${total > prevBest ? 'New best score!' : 'Best: ' + prevBest.toLocaleString('en')}</div>`;
   const nm = CHARS[charKey].name, last = levelIdx >= LEVELS.length - 1;
   if (!last && unlocked < levelIdx + 1){ unlocked = levelIdx + 1; store.set('sl-unlocked', unlocked); renderLevels(); }
   $('doneTitle').textContent = last ? 'All levels complete!' : `Level ${levelIdx + 1} complete`;
@@ -739,6 +776,8 @@ function step(dt){
   }
 
   const tap = simT - pressAt < BUF;
+  /* holding on the top step: jump near the edge for a high touch on the rainbow pole */
+  if (p.onGround && held && p.y >= 2.9 && p.x > EDGE_X - 4.5 && p.x >= EDGE_X - 1.6){ p.vy = JUMP; p.onGround = false; plan = null; queued = null; pressAt = -9; }
   if (!p.onGround || !held) plan = null;
   if (!p.onGround) queued = null;
   /* a short tap that had to wait for a safe moment still jumps, even after the finger is lifted */
@@ -756,7 +795,20 @@ function step(dt){
     }
     if (p.onGround && p.x >= plan.jumpX){ p.vy = JUMP; p.onGround = false; plan = null; queued = null; }
   }
-  if (p.x >= FINISH) win();
+  if (p.x >= FINISH) reachPole();
+}
+let goal = null;
+function reachPole(){
+  const h = Math.min(POLE_H + 0.5, p.y + 0.5), b = bandFor(h);
+  p.x = FINISH; p.vy = 0;
+  goal = { h, band: b, t: 0, bonus: b.pts, hearts: lives * 200 };
+  state = 'goal'; stopMusic(); sfx('goal' + BANDS.indexOf(b));
+  const cols = ['#ff4f6b', '#ff9a3c', '#ffd23f', '#2fc463', '#3d7bff', '#b45cff', '#ffffff'];
+  const n = 24 + (5 - BANDS.indexOf(b)) * 10;
+  for (let i = 0; i < n; i++){
+    const a = Math.random() * Math.PI * 2, sp = 3 + Math.random() * 9;
+    particles.push({ x: POLE_X, y: h, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp + 4, life: 1.6 + Math.random() * 0.8, size: 0.25 + Math.random() * 0.3, color: cols[i % cols.length], star: true, rot: Math.random() * 6 });
+  }
 }
 
 /* ---------- Smart hold: while the finger stays down, time each jump so the arc is centred over the danger ahead ---------- */
@@ -910,8 +962,8 @@ function drawOrb(o, t){
   ctx.globalAlpha = 1;
 }
 function drawPlayer(t){
-  if (invuln > 0 && Math.floor(invuln * 12) % 2 === 0) return;
-  const air = !p.onGround;
+  if (invuln > 0 && state === 'play' && Math.floor(invuln * 12) % 2 === 0) return;
+  const air = !p.onGround || state === 'goal';
   ctx.save();
   ctx.translate(sx(p.x + 0.5), sy(p.y));
   ctx.rotate(air ? Math.max(-0.25, Math.min(0.25, -p.vy * 0.012)) : 0);
@@ -1042,12 +1094,7 @@ function drawWorld(t){
     ctx.fillText(`Attempt ${attempts}`, sx(6), sy(3.6));
   }
 
-  const fx = sx(FINISH);
-  if (fx < W + T){
-    const bg = ctx.createLinearGradient(fx - T * 0.6, 0, fx + T * 0.6, 0);
-    bg.addColorStop(0, 'rgba(126,242,200,0)'); bg.addColorStop(0.5, 'rgba(126,242,200,.75)'); bg.addColorStop(1, 'rgba(126,242,200,0)');
-    ctx.fillStyle = bg; ctx.fillRect(fx - T * 0.6, -30, T * 1.2, gy + 30);
-  }
+  if (sx(POLE_X) < W + T * 3) drawPole(t);
 
   const left = camX - 1, right = camX + W / T + 1;
   for (const o of objects){
@@ -1059,13 +1106,71 @@ function drawWorld(t){
   }
 
   for (const q of particles){
-    ctx.globalAlpha = Math.max(0, q.life);
+    ctx.globalAlpha = Math.max(0, Math.min(1, q.life));
     ctx.fillStyle = q.color;
-    const s = q.size * T; ctx.fillRect(sx(q.x) - s / 2, sy(q.y) - s / 2, s, s);
+    const s = q.size * T;
+    if (q.star){ starPath(ctx, sx(q.x), sy(q.y), s * 0.6, s * 0.26, q.rot + q.life * 3); ctx.fill(); }
+    else ctx.fillRect(sx(q.x) - s / 2, sy(q.y) - s / 2, s, s);
   }
   ctx.globalAlpha = 1;
 
-  if (state === 'play' || state === 'paused') drawPlayer(t);
+  if (state === 'play' || state === 'paused' || state === 'goal' || state === 'won') drawPlayer(t);
+}
+function starPath(c, x, y, R, r, rot){
+  c.beginPath();
+  for (let i = 0; i < 10; i++){
+    const a = rot - Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r : R;
+    i ? c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr) : c.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+  }
+  c.closePath();
+}
+function drawPole(t){
+  const x = sx(POLE_X), w = T * 0.5;
+  /* score bands, bottom to top */
+  for (let i = BANDS.length - 1; i >= 0; i--){
+    const b = BANDS[i], y0 = Math.max(0, b.from), y1 = i === 0 ? POLE_H : BANDS[i - 1].from;
+    const hit = goal && goal.band === b && Math.floor(goal.t * 8) % 2 === 0;
+    ctx.fillStyle = hit ? '#ffffff' : b.color;
+    ctx.fillRect(x, sy(y1), w, sy(y0) - sy(y1));
+    ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(x + w * 0.12, sy(y1), w * 0.18, sy(y0) - sy(y1));
+    ctx.font = `${Math.round(T * 0.32)}px Bungee, Impact, "Arial Black", sans-serif`;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,14,50,.75)';
+    const ly = (sy(y0) + sy(y1)) / 2;
+    ctx.strokeText(b.pts, x + w + T * 0.15, ly); ctx.fillStyle = '#ffffff'; ctx.fillText(b.pts, x + w + T * 0.15, ly);
+  }
+  ctx.strokeStyle = 'rgba(20,14,50,.5)'; ctx.lineWidth = 2; ctx.strokeRect(x, sy(POLE_H), w, sy(0) - sy(POLE_H));
+  ctx.textBaseline = 'alphabetic';
+  /* gold star on top */
+  const pulse = 1 + Math.sin(t * 5) * 0.08;
+  ctx.fillStyle = '#ffd23f'; starPath(ctx, x + w / 2, sy(POLE_H + 0.55), T * 0.62 * pulse, T * 0.27 * pulse, Math.sin(t * 2) * 0.2); ctx.fill();
+  ctx.strokeStyle = '#c98a00'; ctx.lineWidth = 2; ctx.stroke();
+}
+function drawGoalStar(t){
+  if (!goal || (state !== 'goal' && state !== 'won')) return;
+  const k = Math.min(1, goal.t / 0.45), pop = k < 1 ? 1.25 * Math.sin(k * Math.PI * 0.62) / Math.sin(Math.PI * 0.62) : 1 + Math.sin(goal.t * 4) * 0.03;
+  const cx = W / 2, cy = Math.min(H * 0.42, T * 3.4), R = Math.min(W, H) * 0.3 * pop;
+  ctx.save(); ctx.translate(cx, cy);
+  /* rays */
+  ctx.rotate(goal.t * 0.6);
+  for (let i = 0; i < 12; i++){
+    ctx.fillStyle = i % 2 ? 'rgba(255,255,255,.22)' : 'rgba(255,230,120,.28)';
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R * 1.7, i * Math.PI / 6, (i + 0.5) * Math.PI / 6); ctx.closePath(); ctx.fill();
+  }
+  ctx.rotate(-goal.t * 0.6);
+  /* rainbow star */
+  const cols = ['#ff4f6b', '#ff9a3c', '#ffd23f', '#2fc463', '#3d7bff', '#b45cff'];
+  cols.forEach((c, i) => { ctx.fillStyle = c; starPath(ctx, 0, 0, R * (1 - i * 0.08), R * (0.48 - i * 0.04), 0); ctx.fill(); });
+  ctx.fillStyle = '#fff7d6'; starPath(ctx, 0, 0, R * 0.5, R * 0.24, 0); ctx.fill();
+  ctx.lineWidth = Math.max(3, R * 0.03); ctx.strokeStyle = '#ffffff'; starPath(ctx, 0, 0, R, R * 0.48, 0); ctx.stroke();
+  /* score text */
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `${Math.round(R * 0.34)}px Bungee, Impact, "Arial Black", sans-serif`;
+  ctx.lineWidth = Math.max(4, R * 0.06); ctx.strokeStyle = '#2a1650'; ctx.strokeText('+' + goal.bonus, 0, R * 0.06);
+  ctx.fillStyle = '#ffffff'; ctx.fillText('+' + goal.bonus, 0, R * 0.06);
+  ctx.font = `${Math.round(R * 0.2)}px Bungee, Impact, "Arial Black", sans-serif`;
+  ctx.strokeText(goal.band.word, 0, R * 1.18); ctx.fillStyle = goal.band.color; ctx.fillText(goal.band.word, 0, R * 1.18);
+  ctx.restore(); ctx.textBaseline = 'alphabetic';
 }
 
 /* ---------- Main loop ---------- */
@@ -1086,12 +1191,22 @@ function frame(now){
         particles.push({ x: p.x + 0.05, y: p.y + 0.1 + Math.random() * 0.2, vx: -2, vy: Math.random() * 1.5, life: 0.4, size: 0.12, color: tc[Math.random() < 0.5 ? 0 : 1] });
       }
     }
+  } else if (state === 'goal'){
+    goal.t += dt;
+    p.y = Math.max(0, p.y - dt * 3.2);           /* slide down the pole */
+    if (Math.random() < dt * 14){
+      const cols = ['#ff4f6b', '#ff9a3c', '#ffd23f', '#2fc463', '#3d7bff', '#b45cff'];
+      particles.push({ x: POLE_X + (Math.random() - 0.5) * 8, y: 1 + Math.random() * 6, vx: (Math.random() - 0.5) * 3, vy: 3 + Math.random() * 3, life: 1.2, size: 0.25, color: cols[Math.floor(Math.random() * 6)], star: true, rot: Math.random() * 6 });
+    }
+    if (goal.t > 2.6) win();
+  } else if (state === 'won'){
+    goal.t += dt;
   } else if (state === 'dead'){
     deathT += dt;
     if (deathT > 0.9) showMenu(`Out of hearts! You reached ${Math.floor(progress() * 100)}%. Choose your runner`);
   }
 
-  for (const q of particles){ q.x += q.vx * dt; q.y += q.vy * dt; q.vy -= 20 * dt; q.life -= dt * 1.4; }
+  for (const q of particles){ q.x += q.vx * dt; q.y += q.vy * dt; q.vy -= (q.star ? 9 : 20) * dt; q.life -= dt * (q.star ? 0.8 : 1.4); }
   particles = particles.filter(q => q.life > 0);
   shake = Math.max(0, shake - dt);
 
@@ -1101,7 +1216,10 @@ function frame(now){
     previews.forEach(cv => drawPreview(cv, cv.dataset.char, t, cv.dataset.char === charKey));
   } else if (p){
     camX = p.x - playerSX / T;
-    const room = groundY / T, tgt = Math.max(0, p.y - (room - 2.6));
+    const room = groundY / T;
+    let tgt = Math.max(0, p.y - (room - 2.6));
+    /* near the finish, tilt up so the whole rainbow pole and its star stay in view below the top bar */
+    if (p.x > EDGE_X - 12) tgt = Math.max(tgt, POLE_H + 2.3 - room);
     camY += (tgt - camY) * Math.min(1, dt * 6);
     const pr = progress();
     $('fill').style.width = (pr * 100).toFixed(1) + '%';
@@ -1109,6 +1227,7 @@ function frame(now){
   }
 
   draw(t);
+  drawGoalStar(t);
   requestAnimationFrame(frame);
 }
 setLevel(levelIdx);
