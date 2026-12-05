@@ -72,12 +72,25 @@ p{ margin:0 0 14px; line-height:1.5; color:var(--muted); font-size:15px; }
   h1{ font-size:28px; margin-bottom:6px; }
   .pv{ width:58px; height:72px; }
   .pick{ margin-bottom:12px; }
+  .lvs{ margin-bottom:10px; }
+  .lvb{ padding:5px 8px; }
   .intro{ display:none; }
   #menuMsg{ margin-bottom:8px; }
   .best{ margin-top:8px; }
 }
 .ver{ position:fixed; top:calc(env(safe-area-inset-top,0px) + 10px); left:0; right:0; margin:0; text-align:center;
   font-size:13px; font-weight:600; color:var(--ink); opacity:.8; pointer-events:none; }
+#menu{ padding-top:calc(env(safe-area-inset-top,0px) + 34px); }
+.lvs{ display:flex; gap:8px; justify-content:center; margin:0 0 16px; }
+.lvb{ flex:1; max-width:170px; border:0; border-radius:14px; padding:8px 10px; cursor:pointer; font-family:inherit; color:var(--ink);
+  background:rgba(255,244,224,.06); box-shadow:inset 0 0 0 2px var(--track); display:flex; flex-direction:column; gap:1px; }
+.lvb[aria-pressed="true"]{ box-shadow:inset 0 0 0 3px var(--gold); background:rgba(255,210,63,.12); }
+.lvb:disabled{ cursor:default; opacity:.5; }
+.ln{ font-family:Bungee,Impact,"Arial Black",sans-serif; font-size:15px; }
+.lk{ font-size:12px; color:var(--muted); }
+body.beach #bar{ background:rgba(16,52,84,.28); }
+body.beach #fill{ background:#ff6f91; }
+body.beach .icon{ background:rgba(16,52,84,.55); }
 button:focus-visible{ outline:3px solid var(--mint); outline-offset:3px; }
 </style>
 </head>
@@ -112,12 +125,16 @@ button:focus-visible{ outline:3px solid var(--mint); outline-offset:3px; }
         <span class="nm">Katla</span><span class="hp">10 hearts · super easy</span>
       </button>
     </div>
+    <div class="lvs" role="group" aria-label="Level">
+      <button class="lvb" data-level="0" aria-pressed="true"><span class="ln">Level 1</span><span class="lk">Night</span></button>
+      <button class="lvb" data-level="1" aria-pressed="false"><span class="ln">Level 2</span><span class="lk">Beach</span></button>
+    </div>
     <button class="btn" id="playBtn">Play</button>
     <p class="best" id="bestTxt">Best: 0%</p>
     <p class="intro">Tap to jump. Hold your finger down and she jumps over the spikes at just the right moment. Touch a gold ring in mid-air for a boost.</p>
     <p class="hint">Turn your phone sideways for a wider view.</p>
   </div>
-  <p class="ver">Version 1.2 · 4 Dec 2026</p>
+  <p class="ver">Version 1.3 · 5 Dec 2026</p>
 </div>
 
 <div class="overlay" id="paused" hidden>
@@ -132,9 +149,12 @@ button:focus-visible{ outline:3px solid var(--mint); outline-offset:3px; }
 
 <div class="overlay" id="done" hidden>
   <div class="card">
-    <h2>Level complete</h2>
+    <h2 id="doneTitle">Level complete</h2>
     <p id="doneTxt"></p>
-    <button class="btn" id="againBtn">Play again</button>
+    <div class="row">
+      <button class="btn" id="nextBtn">Next level</button>
+      <button class="btn" id="againBtn">Play again</button>
+    </div>
   </div>
 </div>
 
@@ -163,8 +183,8 @@ let SPEED, G, JUMP, PAD, ORB, VMAX, SPK, BUF, INV, ORBR;
 /* Easier mode slows time down evenly, so every jump covers the same distance, just with more time to react */
 function applyPhysics(){
   const c = CHARS[charKey], k = c.speed;
-  /* AIR stretches every jump in time: same height, ~12% more distance */
-  const AIR = 1.12;
+  /* AIR stretches every jump in time at the same height */
+  const AIR = 4 / (8.6 * 2 * 18.7 / 83);   /* a jump on flat ground covers exactly 4 tiles: the rhythm of the block-spike-block patterns */
   SPEED = 8.6 * k; G = 83 * k * k / (AIR * AIR); JUMP = 18.7 * k / AIR; PAD = 27 * k / AIR; ORB = 19 * k / AIR; VMAX = 32 * k / AIR;
   SPK  = c.easy ? { l: 0.36, r: 0.64, h: 0.45 } : { l: 0.3, r: 0.7, h: 0.55 };
   BUF  = c.easy ? 0.2 : 0.12;
@@ -206,6 +226,42 @@ const KATLA_SEGS = [
   ["..........^...............^............."],
   ["............................"]
 ];
+/* Level 2 – Beach day: longer spike rows, block-spike rhythms, pillars and ring chains */
+const SEGS2 = [
+  ["................"],
+  ["......^^.......^.^.......^^......^^........"],
+  ["....##^^##^^##.......##^^##^^##^^##......"],
+  [".....##.......##.......##..........",
+   ".....##.......##.......##.........."],
+  ["....p^^^^.......^^....^^......."],
+  [".....^^^^^^^^^^^.........", "", "......o...o...o..........."],
+  ["...###^^###^^###.........",
+   "...###..###..###........."],
+  ["...p...###..........^^^.......",
+   ".......###....................",
+   ".......###...................."],
+  ["...^^...^^...^^...^^.........."],
+  ["....p^^^^...##^^##^^##.......^.^.......^^......"],
+  ["...##..##^^##^^##^^##........"],
+  [".........................."]
+];
+/* Katla's beach level: still gentle, now with a few double spikes */
+const KATLA_SEGS2 = [
+  ["...................."],
+  ["..........^..............^^..............^..........."],
+  ["..........##..............###..............##........"],
+  ["..........p..........................^^.............."],
+  ["........^...............##...............p..........."],
+  [".........^^................^..............##.........."],
+  ["............................"]
+];
+const LEVELS = [
+  { name: 'Night', theme: 'night', segs: SEGS,  katla: KATLA_SEGS },
+  { name: 'Beach', theme: 'beach', segs: SEGS2, katla: KATLA_SEGS2 }
+];
+let levelIdx = Math.min(store.get('sl-level', 0), LEVELS.length - 1);
+let unlocked = store.get('sl-unlocked', 0);
+if (levelIdx > unlocked) levelIdx = 0;
 const objects = [];
 let FINISH = 0;
 /* In easy mode, any row of 3+ spikes is cut down to 2 – unless a yellow jump pad sits right before it */
@@ -213,7 +269,8 @@ function buildLevel(key){
   const ch = CHARS[key], easy = ch.easy && !ch.simple;
   objects.length = 0;
   let cursor = 0;
-  for (const seg of (ch.simple ? KATLA_SEGS : SEGS)){
+  const L = LEVELS[levelIdx];
+  for (const seg of (ch.simple ? L.katla : L.segs)){
     const len = Math.max(...seg.map(r => r.length));
     seg.forEach((row, h) => {
       const r = easy ? row.replace(/\^{3,}/g, (m, off) => row[off - 1] === 'p' ? m : '^^' + '.'.repeat(m.length - 2)) : row;
@@ -230,7 +287,7 @@ function buildLevel(key){
 buildLevel('soley');
 
 /* ---------- Canvas sizing ---------- */
-let W, H, T, groundY, playerSX, skyGrad, stars = [];
+let W, H, T, groundY, playerSX, skyGrad, beachSky, stars = [];
 function resize(){
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   W = innerWidth; H = innerHeight;
@@ -244,6 +301,10 @@ function resize(){
   skyGrad.addColorStop(0.5, '#4a2775');
   skyGrad.addColorStop(0.82, '#b4447a');
   skyGrad.addColorStop(1, '#ff9a5c');
+  beachSky = ctx.createLinearGradient(0, 0, 0, groundY);
+  beachSky.addColorStop(0, '#3fb4ec');
+  beachSky.addColorStop(0.55, '#8fd8f5');
+  beachSky.addColorStop(1, '#fff0cf');
   stars = Array.from({length: 70}, () => ({ x: Math.random(), y: Math.random() * 0.5, r: Math.random() * 1.4 + 0.3, a: Math.random() * 0.6 + 0.2 }));
 }
 addEventListener('resize', resize);
@@ -296,7 +357,13 @@ function noise(t, peak, dec, hp){
   s.buffer = noiseBuf; f.type = 'highpass'; f.frequency.value = hp;
   s.connect(f); f.connect(g); g.connect(master); env(g, t, peak, dec); s.start(t); s.stop(t + dec + 0.05);
 }
-const BASS = [45, 45, 41, 43], CH = [[69,72,76],[69,72,76],[65,69,72],[67,71,74]], S16 = 60 / 132 / 4;
+const MUSIC = [
+  { bass: [45, 45, 41, 43], ch: [[69,72,76],[69,72,76],[65,69,72],[67,71,74]], bpm: 132 },
+  { bass: [48, 43, 45, 41], ch: [[72,76,79],[71,74,79],[69,72,76],[69,72,77]], bpm: 140 }
+];
+let BASS, CH, S16;
+function setMusic(){ const m = MUSIC[levelIdx] || MUSIC[0]; BASS = m.bass; CH = m.ch; S16 = 60 / m.bpm / 4; }
+setMusic();
 function note(i, t){
   const s = i % 16, b = Math.floor(i / 16) % 4;
   if (s % 4 === 0) tone('sine', 150, t, 0.9, 0.22, 42);
@@ -306,7 +373,7 @@ function note(i, t){
   if (s % 2 === 0 && i >= 64) tone('square', mf(CH[b][(s / 2) % 3] + 12), t, 0.05, 0.12, null, 2500);
 }
 function scheduler(){ if (!actx) return; while (nextT < actx.currentTime + 0.12){ note(idx, nextT); nextT += S16; idx++; } }
-function startMusic(){ if (!actx) return; resumeCtx(); stopMusic(); nextT = actx.currentTime + 0.06; idx = 0; scheduler(); musicTimer = setInterval(scheduler, 25); }
+function startMusic(){ if (!actx) return; setMusic(); resumeCtx(); stopMusic(); nextT = actx.currentTime + 0.06; idx = 0; scheduler(); musicTimer = setInterval(scheduler, 25); }
 function stopMusic(){ if (musicTimer){ clearInterval(musicTimer); musicTimer = null; } }
 function sfx(k){
   if (!actx) return; const t = actx.currentTime;
@@ -538,7 +605,9 @@ function drawPreview(cv, key, t, anim){
 }
 
 /* ---------- Game state ---------- */
-let state = 'menu', attempts = 0, best = store.get('tumble-best', 0);
+let state = 'menu', attempts = 0;
+const bestKey = () => levelIdx === 0 ? 'tumble-best' : 'sl-best-' + (levelIdx + 1);
+let best = store.get(bestKey(), 0);
 let p, camX = 0, camY = 0, held = false, pressAt = -9, simT = 0, acc = 0, deathT = 0, shake = 0, particles = [], trailT = 0;
 let maxLives = CHARS[charKey].lives, lives = maxLives, invuln = 0, menuX = 0;
 
@@ -549,11 +618,30 @@ function selectChar(k){
 selectChar(charKey);
 document.querySelectorAll('.char').forEach(b => b.addEventListener('click', () => selectChar(b.dataset.char)));
 
+function setLevel(i){
+  levelIdx = i; store.set('sl-level', i);
+  best = store.get(bestKey(), 0);
+  $('bestTxt').textContent = `Best: ${best}%`;
+  document.body.classList.toggle('beach', LEVELS[i].theme === 'beach');
+  buildLevel(charKey);
+  renderLevels();
+}
+function renderLevels(){
+  document.querySelectorAll('.lvb').forEach(b => {
+    const i = +b.dataset.level, locked = i > unlocked;
+    b.disabled = locked;
+    b.setAttribute('aria-pressed', i === levelIdx ? 'true' : 'false');
+    b.querySelector('.lk').textContent = locked ? `Finish level ${i} to unlock` : LEVELS[i].name;
+  });
+}
+document.querySelectorAll('.lvb').forEach(b => b.addEventListener('click', () => { if (!b.disabled) setLevel(+b.dataset.level); }));
+
 function showMenu(msg){
   state = 'menu'; held = false; stopMusic();
   if (p) menuX = p.x;
   $('menuMsg').textContent = msg || 'Choose your runner';
   $('bestTxt').textContent = `Best: ${best}%`;
+  renderLevels();
   $('hud').hidden = true; $('menu').hidden = false;
 }
 function resetPlayer(){
@@ -595,13 +683,19 @@ function die(){
   burst(p.x + 0.5, p.y + 0.6, 12, b[0], 9); burst(p.x + 0.5, p.y + 0.6, 10, b[1], 8); burst(p.x + 0.5, p.y + 0.9, 8, b[2], 7);
   stopMusic(); sfx('die');
   const pc = Math.floor(progress() * 100);
-  if (pc > best){ best = pc; store.set('tumble-best', best); }
+  if (pc > best){ best = pc; store.set(bestKey(), best); }
 }
 function win(){
   state = 'won'; stopMusic(); sfx('win');
-  best = 100; store.set('tumble-best', 100);
-  const nm = CHARS[charKey].name;
-  $('doneTxt').textContent = attempts === 1 ? `${nm} finished on the first attempt.` : `${nm} finished in ${attempts} attempts.`;
+  best = 100; store.set(bestKey(), 100);
+  const nm = CHARS[charKey].name, last = levelIdx >= LEVELS.length - 1;
+  if (!last && unlocked < levelIdx + 1){ unlocked = levelIdx + 1; store.set('sl-unlocked', unlocked); renderLevels(); }
+  $('doneTitle').textContent = last ? 'All levels complete!' : `Level ${levelIdx + 1} complete`;
+  $('doneTxt').textContent = (attempts === 1 ? `${nm} finished on the first attempt.` : `${nm} finished in ${attempts} attempts.`)
+    + (last ? '' : ` Next up: level ${levelIdx + 2}, ${LEVELS[levelIdx + 1].name.toLowerCase()}.`);
+  $('nextBtn').hidden = last;
+  $('againBtn').textContent = last ? 'Play again' : 'Choose runner';
+  $('againBtn').classList.toggle('ghost', !last);
   $('done').hidden = false; $('hud').hidden = true;
 }
 function pause(){
@@ -646,10 +740,13 @@ function step(dt){
 
   const tap = simT - pressAt < BUF;
   if (!p.onGround || !held) plan = null;
-  if (p.onGround && tap){ p.vy = JUMP; p.onGround = false; pressAt = -9; plan = null; }
+  if (p.onGround && tap && !held){ p.vy = JUMP; p.onGround = false; pressAt = -9; plan = null; }
   else if (p.onGround && held){
     if (!plan || p.x >= plan.recheckX) plan = makePlan();
-    if (p.x >= plan.jumpX){ p.vy = JUMP; p.onGround = false; plan = null; }
+    /* a fresh press jumps at once only if that jump is safe; otherwise the smart timing takes over */
+    const now = tap && jumpScore(p.x) >= (plan.jumpX === Infinity ? 0 : 0.3);
+    if (now || p.x >= plan.jumpX){ p.vy = JUMP; p.onGround = false; pressAt = -9; plan = null; }
+    else if (tap) pressAt = -9;
   }
   if (p.x >= FINISH) win();
 }
@@ -692,19 +789,30 @@ function simulate(x, y, jumpX, maxX){
   }
   return { hit: false, x, margin };
 }
+/* how safe a take-off at cx is: distance kept from spikes, and whether a safe next jump exists after landing */
+function scoreFrom(x0, y0, cx, depth){
+  const s = simulate(x0, y0, cx, Infinity);
+  if (s.hit) return { m: -1, x: s.x };
+  let m = Math.min(s.margin, 2);
+  const tail = simulate(s.x, s.y, Infinity, s.x + 2.5);
+  if (tail.hit){
+    if (depth > 0){
+      let next = -1;
+      for (let c2 = s.x; c2 < tail.x && next < 2; c2 += 0.25) next = Math.max(next, scoreFrom(s.x, s.y, c2, depth - 1).m);
+      m = Math.min(m, next);
+    } else m = Math.min(m, Math.max(0, tail.wall ? tail.x - s.x - 0.7 : tail.x - s.x - 0.2));
+  }
+  return { m, x: s.x };
+}
+function jumpScore(cx){ return scoreFrom(p.x, p.y, cx, 2).m; }
 function makePlan(){
   const run = simulate(p.x, p.y, Infinity, p.x + 7);
   if (!run.hit) return { jumpX: Infinity, recheckX: p.x + 0.4 };
   const opts = []; let far = null;
   for (let cx = Math.max(p.x, run.x - 5); cx < run.x; cx += 0.1){
-    const s = simulate(p.x, p.y, cx, Infinity);
-    if (!s.hit && s.x > run.x){
-      /* also keep room after landing, so the next wall or spike can still be cleared */
-      let m = Math.min(s.margin, 2);
-      const tail = simulate(s.x, s.y, Infinity, s.x + 1.5);
-      if (tail.hit) m = Math.min(m, tail.wall ? tail.x - s.x - 0.7 : tail.x - s.x - 0.2);
-      opts.push({ cx, m });
-    } else if (s.hit && (!far || s.x > far.x)) far = { cx, x: s.x };
+    const r = scoreFrom(p.x, p.y, cx, 2);
+    if (r.m >= 0 && r.x > run.x) opts.push({ cx, m: r.m });
+    else if (!far || r.x > far.x) far = { cx, x: r.x };
   }
   if (!opts.length) return { jumpX: far ? far.cx : p.x, recheckX: Infinity };
   /* safest take-off; if several are equally safe, pick the middle one */
@@ -732,6 +840,7 @@ $('playBtn').addEventListener('click', () => { initAudio(); startAttempt(); });
 $('resumeBtn').addEventListener('click', () => { initAudio(); resume(); });
 $('restartBtn').addEventListener('click', () => { $('paused').hidden = true; attempts = 0; showMenu(); });
 $('againBtn').addEventListener('click', () => { $('done').hidden = true; attempts = 0; showMenu(); });
+$('nextBtn').addEventListener('click', () => { initAudio(); $('done').hidden = true; attempts = 0; setLevel(levelIdx + 1); startAttempt(); });
 $('pauseBtn').addEventListener('click', pause);
 $('muteBtn').addEventListener('click', () => { muted = !muted; store.set('tumble-muted', muted); initAudio(); renderMute(); });
 
@@ -750,8 +859,19 @@ function drawHills(par, base, amp, seed, color){
   }
   ctx.lineTo(W + 10, H + 10); ctx.closePath(); ctx.fill();
 }
+const beach = () => LEVELS[levelIdx].theme === 'beach';
 function drawBlock(o){
   const x = sx(o.x), y = sy(o.y + 1);
+  if (beach()){
+    /* wooden crate */
+    ctx.fillStyle = '#c98a4b'; ctx.fillRect(x, y, T, T);
+    ctx.fillStyle = '#b57638';
+    for (let k = 0; k < 3; k++) ctx.fillRect(x, y + T * (0.08 + k * 0.32), T, T * 0.06);
+    ctx.strokeStyle = '#7a4a22'; ctx.lineWidth = Math.max(2, T * 0.06);
+    ctx.strokeRect(x + 1, y + 1, T - 2, T - 2);
+    ctx.beginPath(); ctx.moveTo(x + T * 0.1, y + T * 0.1); ctx.lineTo(x + T * 0.9, y + T * 0.9); ctx.stroke();
+    return;
+  }
   ctx.fillStyle = '#231a58'; ctx.fillRect(x, y, T, T);
   ctx.strokeStyle = '#a99bff'; ctx.lineWidth = Math.max(2, T * 0.05);
   ctx.strokeRect(x + 1, y + 1, T - 2, T - 2);
@@ -762,19 +882,20 @@ function drawSpike(o){
   const x = sx(o.x), y = sy(o.y);
   ctx.beginPath();
   ctx.moveTo(x + T * 0.06, y); ctx.lineTo(x + T * 0.5, y - T * 0.88); ctx.lineTo(x + T * 0.94, y); ctx.closePath();
-  ctx.fillStyle = '#150e36'; ctx.fill();
-  ctx.strokeStyle = '#ffe9c7'; ctx.lineWidth = Math.max(1.5, T * 0.04); ctx.lineJoin = 'round'; ctx.stroke();
+  ctx.fillStyle = beach() ? '#24405f' : '#150e36'; ctx.fill();
+  ctx.strokeStyle = beach() ? '#ffffff' : '#ffe9c7'; ctx.lineWidth = Math.max(1.5, T * 0.04); ctx.lineJoin = 'round'; ctx.stroke();
 }
 function drawPad(o){
   const x = sx(o.x + 0.5), y = sy(o.y);
   ctx.fillStyle = o.used ? 'rgba(255,210,63,.45)' : '#ffd23f';
   ctx.beginPath(); ctx.ellipse(x, y, T * 0.42, T * 0.2, 0, Math.PI, 0); ctx.fill();
+  if (beach()){ ctx.strokeStyle = '#a8650f'; ctx.lineWidth = Math.max(1.5, T * 0.04); ctx.stroke(); }
 }
 function drawOrb(o, t){
   const x = sx(o.x + 0.5), y = sy(o.y + 0.5);
   const pulse = 1 + Math.sin(t * 6) * 0.08;
   ctx.globalAlpha = o.used ? 0.35 : 1;
-  ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = Math.max(2, T * 0.06);
+  ctx.strokeStyle = beach() ? '#f0a000' : '#ffd23f'; ctx.lineWidth = Math.max(2, T * 0.06);
   ctx.beginPath(); ctx.arc(x, y, T * 0.46 * pulse, 0, Math.PI * 2); ctx.stroke();
   ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(x, y, T * 0.26, 0, Math.PI * 2); ctx.fill();
   ctx.globalAlpha = 1;
@@ -790,10 +911,98 @@ function drawPlayer(t){
   ctx.restore();
 }
 
+/* ---------- Beach scenery ---------- */
+const rnd = n => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+function drawPalm(bx, by, h, lean, t, sc){
+  /* curved trunk */
+  ctx.save(); ctx.translate(bx, by); ctx.scale(sc, sc);
+  const tx = lean * h * 0.35, ty = -h;
+  ctx.strokeStyle = '#8a5a2b'; ctx.lineCap = 'round';
+  for (let i = 0; i < 9; i++){
+    const a = i / 9, b = (i + 1) / 9;
+    const x1 = tx * a * a, y1 = ty * a, x2 = tx * b * b, y2 = ty * b;
+    ctx.lineWidth = 15 - i * 0.8;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.strokeStyle = i % 2 ? '#8a5a2b' : '#9c6a36';
+  }
+  /* fronds */
+  const sway = Math.sin(t * 1.3 + bx * 0.01) * 0.06;
+  for (let k = 0; k < 7; k++){
+    const ang = -Math.PI / 2 + (k - 3) * 0.5 + sway, len = h * (0.42 + (k % 2) * 0.08);
+    const ex = tx + Math.cos(ang) * len, ey = ty + Math.sin(ang) * len * 0.55 + len * 0.28;
+    const mx = tx + Math.cos(ang) * len * 0.5, my = ty + Math.sin(ang) * len * 0.45 - len * 0.05;
+    ctx.fillStyle = k % 2 ? '#2f9a4a' : '#3cb35a';
+    ctx.beginPath(); ctx.moveTo(tx, ty);
+    ctx.quadraticCurveTo(mx, my - 10, ex, ey);
+    ctx.quadraticCurveTo(mx, my + 8, tx, ty);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#6b4220';
+  for (const [cx, cy] of [[-6, 6], [5, 7], [0, 11]]){ ctx.beginPath(); ctx.arc(tx + cx, ty + cy, 5.5, 0, Math.PI * 2); ctx.fill(); }
+  ctx.restore();
+}
+function drawBeach(t){
+  ctx.fillStyle = beachSky; ctx.fillRect(-30, -30, W + 60, H + 60);
+  /* sun */
+  const sunX = W * 0.8, sunY = Math.max(T * 1.3, groundY * 0.22);
+  const sg = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, T * 2.4);
+  sg.addColorStop(0, 'rgba(255,250,210,1)'); sg.addColorStop(0.28, 'rgba(255,236,140,.95)'); sg.addColorStop(0.3, 'rgba(255,240,170,.45)'); sg.addColorStop(1, 'rgba(255,240,170,0)');
+  ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(sunX, sunY, T * 2.4, 0, Math.PI * 2); ctx.fill();
+  /* clouds */
+  ctx.fillStyle = 'rgba(255,255,255,.9)';
+  const span = W / T + 16;
+  for (let i = Math.floor(camX * 0.08 / 9) - 1; i < Math.floor(camX * 0.08 / 9) + span / 9 + 1; i++){
+    const cx = (i * 9 + rnd(i) * 5 - camX * 0.08) * T, cy = (0.12 + rnd(i + 7) * 0.22) * groundY, r = T * (0.45 + rnd(i + 3) * 0.3);
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.arc(cx + r * 0.9, cy + r * 0.15, r * 0.8, 0, Math.PI * 2);
+    ctx.arc(cx - r * 0.9, cy + r * 0.2, r * 0.7, 0, Math.PI * 2); ctx.arc(cx + r * 0.2, cy - r * 0.45, r * 0.7, 0, Math.PI * 2); ctx.fill();
+  }
+  /* sea */
+  const hz = groundY + camY * T * 0.25 - Math.min(T * 2.2, groundY * 0.42);
+  const sea = ctx.createLinearGradient(0, hz, 0, groundY + camY * T);
+  sea.addColorStop(0, '#1a8fb8'); sea.addColorStop(1, '#43c6d6');
+  ctx.fillStyle = sea; ctx.fillRect(-30, hz, W + 60, H - hz + 60);
+  ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(-30, hz, W + 60, 2);
+  /* sparkles and wave lines on the water */
+  ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  for (let r = 0; r < 4; r++){
+    const yy = hz + (r + 0.6) * (groundY + camY * T - hz) / 4.6, par = 0.12 + r * 0.06, gap = 3.2 - r * 0.3;
+    const off = camX * par + t * 0.25 * (r % 2 ? -1 : 1);
+    for (let k = Math.floor(off / gap) - 1; k < Math.floor(off / gap) + W / (T * gap) + 2; k++){
+      const xx = (k * gap + rnd(k + r * 31) * gap * 0.6 - off) * T, w = T * (0.25 + rnd(k * 3 + r) * 0.35 + r * 0.06);
+      ctx.beginPath(); ctx.moveTo(xx, yy); ctx.quadraticCurveTo(xx + w / 2, yy - 3, xx + w, yy); ctx.stroke();
+    }
+  }
+  /* shore foam */
+  const gy = sy(0);
+  ctx.fillStyle = '#f7e3b5';
+  ctx.beginPath(); ctx.moveTo(-30, H + 30);
+  for (let x = -30; x <= W + 30; x += 8){ const wx = camX * 0.45 + x / T; ctx.lineTo(x, gy - T * (0.35 + Math.sin(wx * 0.9 + t * 1.6) * 0.06)); }
+  ctx.lineTo(W + 30, H + 30); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 3; ctx.beginPath();
+  for (let x = -30; x <= W + 30; x += 8){ const wx = camX * 0.45 + x / T, yy = gy - T * (0.35 + Math.sin(wx * 0.9 + t * 1.6) * 0.06); x === -30 ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy); }
+  ctx.stroke();
+  /* palm trees (behind the running line) */
+  const par = 0.5, sc = Math.max(0.6, T / 46);
+  for (let i = Math.floor(camX * par / 7) - 2; i < Math.floor(camX * par / 7) + W / (T * 7) + 3; i++){
+    if (rnd(i + 99) < 0.25) continue;
+    const bx = (i * 7 + rnd(i) * 3 - camX * par) * T, h = T * (3.1 + rnd(i + 5) * 1.4) / sc;
+    drawPalm(bx, gy - T * 0.3, h, rnd(i + 11) < 0.5 ? -1 : 1, t, sc);
+  }
+  /* sand */
+  ctx.fillStyle = '#f2d49b'; ctx.fillRect(-30, gy, W + 60, H - gy + 60);
+  ctx.fillStyle = 'rgba(196,150,90,.35)';
+  for (let k = Math.floor(camX) - 1; k < camX + W / T + 2; k++){
+    const xx = sx(k + rnd(k) * 0.8), yy = gy + T * (0.25 + rnd(k + 4) * 1.1);
+    if (yy < H) { ctx.beginPath(); ctx.ellipse(xx, yy, T * 0.12, T * 0.035, 0, 0, Math.PI * 2); ctx.fill(); }
+  }
+  ctx.fillStyle = '#e2b46a'; ctx.fillRect(-30, gy - 1, W + 60, 3);
+}
+
 function draw(t){
   ctx.save();
   if (shake > 0) ctx.translate((Math.random() - 0.5) * shake * 24, (Math.random() - 0.5) * shake * 24);
 
+  if (beach()){ drawBeach(t); drawWorld(t); ctx.restore(); return; }
   ctx.fillStyle = skyGrad; ctx.fillRect(-30, -30, W + 60, H + 60);
   for (const s of stars){ ctx.globalAlpha = s.a; ctx.fillStyle = '#fff4e0'; ctx.beginPath(); ctx.arc(s.x * W, s.y * groundY, s.r, 0, Math.PI * 2); ctx.fill(); }
   ctx.globalAlpha = 1;
@@ -813,10 +1022,14 @@ function draw(t){
     const x = sx(k); ctx.beginPath(); ctx.moveTo(x, gy + 6); ctx.lineTo(x - T * 0.6, H + 30); ctx.stroke();
   }
   ctx.fillStyle = '#7ef2c8'; ctx.fillRect(-30, gy - 1, W + 60, 3);
-
+  drawWorld(t);
+  ctx.restore();
+}
+function drawWorld(t){
+  const gy = sy(0);
   if (state !== 'menu' && attempts > 0){
     ctx.font = `${Math.round(T * 0.7)}px Bungee, Impact, "Arial Black", sans-serif`;
-    ctx.fillStyle = 'rgba(255,244,224,.9)'; ctx.textAlign = 'center';
+    ctx.fillStyle = beach() ? 'rgba(20,70,110,.85)' : 'rgba(255,244,224,.9)'; ctx.textAlign = 'center';
     ctx.fillText(`Attempt ${attempts}`, sx(6), sy(3.6));
   }
 
@@ -844,7 +1057,6 @@ function draw(t){
   ctx.globalAlpha = 1;
 
   if (state === 'play' || state === 'paused') drawPlayer(t);
-  ctx.restore();
 }
 
 /* ---------- Main loop ---------- */
@@ -890,7 +1102,7 @@ function frame(now){
   draw(t);
   requestAnimationFrame(frame);
 }
-$('bestTxt').textContent = `Best: ${best}%`;
+setLevel(levelIdx);
 requestAnimationFrame(frame);
 })();
 </script>
