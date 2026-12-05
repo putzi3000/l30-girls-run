@@ -132,15 +132,15 @@ button:focus-visible{ outline:3px solid var(--mint); outline-offset:3px; }
       </button>
     </div>
     <div class="lvs" role="group" aria-label="Level">
-      <button class="lvb" data-level="0" aria-pressed="true"><span class="ln">Level 1</span><span class="lk">Night</span></button>
-      <button class="lvb" data-level="1" aria-pressed="false"><span class="ln">Level 2</span><span class="lk">Beach</span></button>
+      <button class="lvb" data-level="0" aria-pressed="true"><span class="ln">Level 1</span><span class="lk">Múlakotti Nights</span></button>
+      <button class="lvb" data-level="1" aria-pressed="false"><span class="ln">Level 2</span><span class="lk">Copacabana</span></button>
     </div>
     <button class="btn" id="playBtn">Play</button>
     <p class="best" id="bestTxt">Best: 0%</p>
     <p class="intro">Tap to jump. Hold your finger down and she jumps over the spikes at just the right moment. Touch a gold ring in mid-air for a boost.</p>
     <p class="hint">Turn your phone sideways for a wider view.</p>
   </div>
-  <p class="ver">Version 1.6 · 5 Dec 2026</p>
+  <p class="ver">Version 1.7 · 5 Dec 2026</p>
 </div>
 
 <div class="overlay" id="paused" hidden>
@@ -263,8 +263,8 @@ const KATLA_SEGS2 = [
   ["............................"]
 ];
 const LEVELS = [
-  { name: 'Night', theme: 'night', segs: SEGS,  katla: KATLA_SEGS },
-  { name: 'Beach', theme: 'beach', segs: SEGS2, katla: KATLA_SEGS2 }
+  { name: 'Múlakotti Nights', theme: 'night', segs: SEGS,  katla: KATLA_SEGS },
+  { name: 'Copacabana', theme: 'beach', segs: SEGS2, katla: KATLA_SEGS2 }
 ];
 let levelIdx = Math.min(store.get('sl-level', 0), LEVELS.length - 1);
 let unlocked = store.get('sl-unlocked', 0);
@@ -729,7 +729,7 @@ function win(){
   if (!last && unlocked < levelIdx + 1){ unlocked = levelIdx + 1; store.set('sl-unlocked', unlocked); renderLevels(); }
   $('doneTitle').textContent = last ? 'All levels complete!' : `Level ${levelIdx + 1} complete`;
   $('doneTxt').textContent = (attempts === 1 ? `${nm} finished on the first attempt.` : `${nm} finished in ${attempts} attempts.`)
-    + (last ? '' : ` Next up: level ${levelIdx + 2}, ${LEVELS[levelIdx + 1].name.toLowerCase()}.`);
+    + (last ? '' : ` Next up: level ${levelIdx + 2}, ${LEVELS[levelIdx + 1].name}.`);
   $('nextBtn').hidden = last;
   $('againBtn').textContent = last ? 'Play again' : 'Choose runner';
   $('againBtn').classList.toggle('ghost', !last);
@@ -961,7 +961,28 @@ function drawOrb(o, t){
   ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(x, y, T * 0.26, 0, Math.PI * 2); ctx.fill();
   ctx.globalAlpha = 1;
 }
+/* rounded rectangles on older iPhones (iOS 15 and earlier) */
+if (!CanvasRenderingContext2D.prototype.roundRect){
+  CanvasRenderingContext2D.prototype.roundRect = function(x, y, w, h, r){
+    r = Math.min(r, w / 2, h / 2);
+    this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r); this.arcTo(x + w, y + h, x, y + h, r);
+    this.arcTo(x, y + h, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath();
+  };
+}
+const TAG_H = { soley: 1.62, loa: 1.36, katla: 1.08 };
+function drawNameTag(){
+  const nm = CHARS[charKey].name, x = sx(p.x + 0.5), y = sy(p.y + TAG_H[charKey] + 0.32);
+  const fs = Math.max(11, Math.round(T * 0.3));
+  ctx.font = `600 ${fs}px Rubik, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const w = ctx.measureText(nm).width + fs * 0.9, h = fs * 1.5;
+  ctx.fillStyle = beach() ? 'rgba(16,52,84,.7)' : 'rgba(21,14,54,.7)';
+  ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x - fs * 0.3, y + h / 2 - 1); ctx.lineTo(x, y + h / 2 + fs * 0.3); ctx.lineTo(x + fs * 0.3, y + h / 2 - 1); ctx.fill();
+  ctx.fillStyle = '#ffffff'; ctx.fillText(nm, x, y + 1);
+  ctx.textBaseline = 'alphabetic';
+}
 function drawPlayer(t){
+  if (state === 'play' || state === 'paused') drawNameTag();
   if (invuln > 0 && state === 'play' && Math.floor(invuln * 12) % 2 === 0) return;
   const air = !p.onGround || state === 'goal';
   ctx.save();
@@ -1092,6 +1113,8 @@ function drawWorld(t){
     ctx.font = `${Math.round(T * 0.7)}px Bungee, Impact, "Arial Black", sans-serif`;
     ctx.fillStyle = beach() ? 'rgba(20,70,110,.85)' : 'rgba(255,244,224,.9)'; ctx.textAlign = 'center';
     ctx.fillText(`Attempt ${attempts}`, sx(6), sy(3.6));
+    ctx.font = `${Math.round(T * 0.42)}px Bungee, Impact, "Arial Black", sans-serif`;
+    ctx.fillText(`${CHARS[charKey].name} \u00b7 ${LEVELS[levelIdx].name}`, sx(6), sy(4.5));
   }
 
   if (sx(POLE_X) < W + T * 3) drawPole(t);
@@ -1149,7 +1172,12 @@ function drawPole(t){
 function drawGoalStar(t){
   if (!goal || (state !== 'goal' && state !== 'won')) return;
   const k = Math.min(1, goal.t / 0.45), pop = k < 1 ? 1.25 * Math.sin(k * Math.PI * 0.62) / Math.sin(Math.PI * 0.62) : 1 + Math.sin(goal.t * 4) * 0.03;
-  const cx = W / 2, cy = Math.min(H * 0.42, T * 3.4), R = Math.min(W, H) * 0.3 * pop;
+  const topY = 70, botY = Math.min(H - 8, sy(0) - 6), span = Math.max(80, botY - topY);
+  const right = sx(POLE_X) + T * 1.5, free = W - right - 12;
+  let cx, R0;
+  if (free > W * 0.38){ cx = right + free / 2; R0 = Math.min(free * 0.4, span * 0.34); }
+  else { cx = W / 2; R0 = Math.min(W * 0.34, span * 0.34); }
+  const cy = topY + span * 0.42, R = R0 * pop;
   ctx.save(); ctx.translate(cx, cy);
   /* rays */
   ctx.rotate(goal.t * 0.6);
@@ -1168,8 +1196,10 @@ function drawGoalStar(t){
   ctx.font = `${Math.round(R * 0.34)}px Bungee, Impact, "Arial Black", sans-serif`;
   ctx.lineWidth = Math.max(4, R * 0.06); ctx.strokeStyle = '#2a1650'; ctx.strokeText('+' + goal.bonus, 0, R * 0.06);
   ctx.fillStyle = '#ffffff'; ctx.fillText('+' + goal.bonus, 0, R * 0.06);
-  ctx.font = `${Math.round(R * 0.2)}px Bungee, Impact, "Arial Black", sans-serif`;
-  ctx.strokeText(goal.band.word, 0, R * 1.18); ctx.fillStyle = goal.band.color; ctx.fillText(goal.band.word, 0, R * 1.18);
+  ctx.font = `${Math.round(R * 0.24)}px Bungee, Impact, "Arial Black", sans-serif`;
+  const ww = ctx.measureText(goal.band.word).width + R * 0.3, wy = R * 1.14, wh = R * 0.36;
+  ctx.fillStyle = 'rgba(21,14,54,.8)'; ctx.beginPath(); ctx.roundRect(-ww / 2, wy - wh / 2, ww, wh, wh / 2); ctx.fill();
+  ctx.fillStyle = goal.band.color; ctx.fillText(goal.band.word, 0, wy + R * 0.01);
   ctx.restore(); ctx.textBaseline = 'alphabetic';
 }
 
@@ -1198,7 +1228,7 @@ function frame(now){
       const cols = ['#ff4f6b', '#ff9a3c', '#ffd23f', '#2fc463', '#3d7bff', '#b45cff'];
       particles.push({ x: POLE_X + (Math.random() - 0.5) * 8, y: 1 + Math.random() * 6, vx: (Math.random() - 0.5) * 3, vy: 3 + Math.random() * 3, life: 1.2, size: 0.25, color: cols[Math.floor(Math.random() * 6)], star: true, rot: Math.random() * 6 });
     }
-    if (goal.t > 2.6) win();
+    if (goal.t > 3.3) win();
   } else if (state === 'won'){
     goal.t += dt;
   } else if (state === 'dead'){
