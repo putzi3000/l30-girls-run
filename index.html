@@ -35,6 +35,9 @@ body{ font-family:Rubik,system-ui,-apple-system,"Segoe UI",sans-serif; color:var
 #bar{ flex:1; max-width:420px; margin:0 auto; height:10px; border-radius:6px; background:var(--track); overflow:hidden; }
 #fill{ height:100%; width:0; background:var(--mint); border-radius:6px; }
 #pct{ font-family:Bungee,Impact,"Arial Black",sans-serif; font-size:15px; min-width:3.2em; text-align:right; }
+#who{ font-family:Bungee,Impact,"Arial Black",sans-serif; font-size:16px; flex:none; max-width:30vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  text-shadow:0 1px 3px rgba(0,0,0,.45); }
+@media (max-width:440px){ #hud{ gap:8px; } #who{ font-size:14px; } #pct{ font-size:13px; min-width:2.6em; } }
 #hearts{ display:grid; grid-template-columns:repeat(5,20px); gap:3px; flex:none; }
 #hearts svg{ width:20px; height:20px; display:block; }
 #hearts.many{ grid-template-columns:repeat(5,14px); gap:2px; }
@@ -111,6 +114,7 @@ button:focus-visible{ outline:3px solid var(--mint); outline-offset:3px; }
   <button class="icon" id="pauseBtn" aria-label="Pause">
     <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
   </button>
+  <span id="who"></span>
   <div id="hearts" aria-label="Lives"></div>
   <div id="bar"><div id="fill"></div></div>
   <span id="pct">0%</span>
@@ -144,7 +148,7 @@ button:focus-visible{ outline:3px solid var(--mint); outline-offset:3px; }
     <p class="intro">Tap to jump. Hold your finger down and she jumps over the spikes at just the right moment. Touch a gold ring in mid-air for a boost.</p>
     <p class="hint">Turn your phone sideways for a wider view.</p>
   </div>
-  <p class="ver">Version 1.8 · 5 Dec 2026</p>
+  <p class="ver">Version 1.9 · 5 Dec 2026</p>
   <button class="upd" id="updBtn" hidden></button>
 </div>
 
@@ -273,7 +277,6 @@ const LEVELS = [
 ];
 let levelIdx = Math.min(store.get('sl-level', 0), LEVELS.length - 1);
 let unlocked = store.get('sl-unlocked', 0);
-if (levelIdx > unlocked) levelIdx = 0;
 const objects = [];
 let FINISH = 0, EDGE_X = 0, POLE_X = 0;
 /* In easy mode, any row of 3+ spikes is cut down to 2 – unless a yellow jump pad sits right before it */
@@ -663,7 +666,7 @@ function setLevel(i){
 }
 function renderLevels(){
   document.querySelectorAll('.lvb').forEach(b => {
-    const i = +b.dataset.level, locked = i > unlocked;
+    const i = +b.dataset.level, locked = false;
     b.disabled = locked;
     b.setAttribute('aria-pressed', i === levelIdx ? 'true' : 'false');
     b.querySelector('.lk').textContent = locked ? `Finish level ${i} to unlock` : LEVELS[i].name;
@@ -684,6 +687,7 @@ function resetPlayer(){
   buildLevel(charKey);
   camY = 0; particles = []; simT = 0; pressAt = -9; acc = 0;
   maxLives = CHARS[charKey].lives; lives = maxLives; invuln = 0; renderHearts(); applyPhysics();
+  $('who').textContent = CHARS[charKey].name;
   plan = null; queued = null;
 }
 function renderHearts(){
@@ -987,7 +991,6 @@ function drawNameTag(){
   ctx.textBaseline = 'alphabetic';
 }
 function drawPlayer(t){
-  if (state === 'play' || state === 'paused') drawNameTag();
   if (invuln > 0 && state === 'play' && Math.floor(invuln * 12) % 2 === 0) return;
   const air = !p.onGround || state === 'goal';
   ctx.save();
@@ -995,6 +998,191 @@ function drawPlayer(t){
   ctx.rotate(air ? Math.max(-0.25, Math.min(0.25, -p.vy * 0.012)) : 0);
   ctx.scale(T, T);
   drawChar(ctx, charKey, air, simT * 16, t);
+  ctx.restore();
+}
+
+/* ---------- Múlakotti Nights extras: northern lights, waterfalls, an airplane ---------- */
+const auroraStrips = {};
+function auroraStrip(rgb){
+  if (auroraStrips[rgb]) return auroraStrips[rgb];
+  const c = document.createElement('canvas'); c.width = 1; c.height = 64;
+  const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 64);
+  gr.addColorStop(0, `rgba(${rgb},0)`); gr.addColorStop(0.75, `rgba(${rgb},1)`); gr.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = gr; g.fillRect(0, 0, 1, 64);
+  return auroraStrips[rgb] = c;
+}
+function drawAurora(t){
+  /* fades in and out along the level, so it shows up now and then */
+  const k = Math.max(0, Math.min(1, Math.sin(camX * 0.032 + 1.2) * 1.8 - 0.55));
+  if (k <= 0) return;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (const [rgb, yf, ph] of [['90,255,170', 0.2, 0], ['110,210,255', 0.27, 2.1], ['200,120,255', 0.33, 4.2]]){
+    const img = auroraStrip(rgb), base = groundY * yf;
+    for (let x = -10; x < W + 10; x += 5){
+      const wx = x / T + camX * 0.04;
+      const y = base + Math.sin(wx * 0.33 + t * 0.35 + ph) * T * 0.7 + Math.sin(wx * 0.85 + ph) * T * 0.2;
+      const hgt = T * (1.3 + 0.9 * (0.5 + 0.5 * Math.sin(wx * 0.55 + t * 0.6 + ph)));
+      ctx.globalAlpha = k * 0.34 * (0.55 + 0.45 * Math.sin(wx * 1.2 + t * 0.9 + ph));
+      ctx.drawImage(img, x, y - hgt, 6, hgt);
+    }
+  }
+  ctx.restore();
+}
+function waterfallSpots(){
+  const par = 0.25, out = [];
+  for (let i = Math.floor(camX * par / 19) - 1; i < Math.floor(camX * par / 19) + W / (T * 19) + 2; i++){
+    if (rnd(i + 41) > 0.55) continue;
+    out.push((i * 19 + 4 + rnd(i + 40) * 8 - camX * par) * T);
+  }
+  return out;
+}
+function drawWaterfalls(t){
+  const base = groundY + camY * T * 0.25, gy = sy(0);
+  for (const X of waterfallSpots()){
+    const top = base - T * 3.3, w = T * 2.8;
+    /* cliff */
+    ctx.fillStyle = '#3d2a6e';
+    ctx.beginPath(); ctx.moveTo(X - w * 0.62, gy + 20);
+    ctx.lineTo(X - w * 0.5, top + T * 0.5); ctx.lineTo(X - w * 0.32, top + T * 0.15); ctx.lineTo(X - w * 0.12, top + T * 0.25);
+    ctx.lineTo(X + w * 0.05, top); ctx.lineTo(X + w * 0.28, top + T * 0.2); ctx.lineTo(X + w * 0.5, top + T * 0.05);
+    ctx.lineTo(X + w * 0.62, gy + 20); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(160,140,230,.18)';
+    ctx.beginPath(); ctx.moveTo(X - w * 0.5, top + T * 0.5); ctx.lineTo(X - w * 0.32, top + T * 0.15); ctx.lineTo(X - w * 0.2, gy); ctx.lineTo(X - w * 0.55, gy); ctx.closePath(); ctx.fill();
+    /* falling water */
+    const wx = X + w * 0.04, ww = T * 0.55, wTop = top + T * 0.08;
+    const wg = ctx.createLinearGradient(0, wTop, 0, gy);
+    wg.addColorStop(0, 'rgba(200,235,255,.95)'); wg.addColorStop(1, 'rgba(120,190,245,.85)');
+    ctx.fillStyle = wg;
+    ctx.beginPath(); ctx.moveTo(wx - ww / 2, wTop); ctx.lineTo(wx + ww / 2, wTop);
+    ctx.lineTo(wx + ww * 0.62, gy); ctx.lineTo(wx - ww * 0.62, gy); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    const len = gy - wTop;
+    for (let k = 0; k < 6; k++){
+      const lx = wx - ww * 0.4 + (k / 5) * ww * 0.8, off = ((t * T * 3.2 + k * 37) % len);
+      ctx.beginPath(); ctx.moveTo(lx, wTop + off); ctx.lineTo(lx, Math.min(gy, wTop + off + T * 0.5)); ctx.stroke();
+    }
+  }
+}
+function drawWaterfallMist(t){
+  for (const X of waterfallSpots()){
+    const wx = X + T * 0.11, lx = camX * 0.35 + wx / T;
+    const hy = groundY + camY * T * 0.35 - (1.2 + hill(lx, 4.2) * 0.8) * T;
+    for (let k = 0; k < 5; k++){
+      const r = T * (0.28 + 0.12 * Math.sin(t * 2 + k * 1.7));
+      ctx.fillStyle = 'rgba(220,240,255,.18)';
+      ctx.beginPath(); ctx.arc(wx + (k - 2) * T * 0.22, hy + T * 0.05, r, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+function drawPlane(t){
+  const P = 17, ph = (t % P) / P;
+  if (ph > 0.6) return;
+  const u = ph / 0.6, s = Math.max(0.7, T / 46);
+  const x = W + 90 * s - u * (W + 180 * s), y = groundY * 0.12 + T * 0.4 + Math.sin(u * 4) * 3;
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  /* contrail */
+  const tr = ctx.createLinearGradient(30, 0, 230, 0);
+  tr.addColorStop(0, 'rgba(255,255,255,.28)'); tr.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = tr; ctx.fillRect(30, -2, 200, 3);
+  /* body (flying to the left) */
+  ctx.fillStyle = '#120b30';
+  ctx.beginPath(); ctx.ellipse(0, 0, 30, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-26, -2); ctx.quadraticCurveTo(-34, 0, -26, 3); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(20, -2); ctx.lineTo(31, -15); ctx.lineTo(35, -15); ctx.lineTo(30, 0); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-4, 1); ctx.lineTo(10, 1); ctx.lineTo(20, 11); ctx.lineTo(14, 11); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(24, 0); ctx.lineTo(36, 0); ctx.lineTo(38, 5); ctx.lineTo(33, 5); ctx.closePath(); ctx.fill();
+  /* lit cabin windows */
+  ctx.fillStyle = 'rgba(255,220,130,.9)';
+  for (let k = 0; k < 8; k++) ctx.fillRect(-18 + k * 4.4, -2, 2, 2);
+  /* blinking navigation lights */
+  const blink = Math.floor(t * 2.2) % 2 === 0;
+  ctx.fillStyle = blink ? '#ff3b3b' : 'rgba(255,59,59,.3)'; ctx.beginPath(); ctx.arc(18, 11, 2, 0, Math.PI * 2); ctx.fill();
+  if (Math.floor(t * 3.1) % 3 === 0){ ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(34, -15, 2, 0, Math.PI * 2); ctx.fill(); }
+  ctx.restore();
+}
+
+/* ---------- Copacabana extras: Christ the Redeemer, Brazilian flags, a toucan ---------- */
+function drawCorcovado(hz){
+  /* far away, so it drifts past slowly in the middle part of the level */
+  const par = 0.15;
+  for (const LX of [30, 75]){
+    const X = (LX - camX * par) * T, peak = hz - T * 2.5, bw = T * 3;
+    if (X < -bw * 1.5 || X > W + bw * 1.5) continue;
+    /* mountain */
+    ctx.fillStyle = '#5c9f8c';
+    ctx.beginPath(); ctx.moveTo(X - bw * 1.3, hz + 2);
+    ctx.quadraticCurveTo(X - bw * 0.55, hz - T * 0.5, X - T * 0.45, peak + T * 0.35);
+    ctx.quadraticCurveTo(X - T * 0.3, peak, X, peak);
+    ctx.quadraticCurveTo(X + T * 0.35, peak, X + T * 0.5, peak + T * 0.55);
+    ctx.quadraticCurveTo(X + bw * 0.35, hz - T * 1.1, X + bw * 1.1, hz + 2);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.12)';
+    ctx.beginPath(); ctx.moveTo(X + T * 0.05, peak + 2); ctx.quadraticCurveTo(X + T * 0.35, peak, X + T * 0.5, peak + T * 0.55);
+    ctx.quadraticCurveTo(X + bw * 0.35, hz - T * 1.1, X + bw * 1.1, hz + 2); ctx.lineTo(X + T * 0.3, hz + 2); ctx.closePath(); ctx.fill();
+    /* statue with open arms */
+    const u = T * 0.42, sb = peak + 1;
+    ctx.fillStyle = '#f2f4f6';
+    ctx.fillRect(X - u * 0.22, sb - u * 0.3, u * 0.44, u * 0.3);
+    ctx.beginPath(); ctx.moveTo(X - u * 0.2, sb - u * 0.3); ctx.lineTo(X + u * 0.2, sb - u * 0.3);
+    ctx.lineTo(X + u * 0.13, sb - u * 1.55); ctx.lineTo(X - u * 0.13, sb - u * 1.55); ctx.closePath(); ctx.fill();
+    ctx.fillRect(X - u * 0.85, sb - u * 1.6, u * 1.7, u * 0.16);
+    ctx.beginPath(); ctx.arc(X, sb - u * 1.74, u * 0.12, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(120,140,160,.35)';
+    ctx.fillRect(X + u * 0.02, sb - u * 1.5, u * 0.11, u * 1.2);
+  }
+}
+let flagImg = null;
+function brazilFlag(){
+  if (flagImg) return flagImg;
+  const c = document.createElement('canvas'), w = 200, h = 140; c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.fillStyle = '#009c3b'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#ffdf00'; g.beginPath(); g.moveTo(w * 0.085, h / 2); g.lineTo(w / 2, h * 0.12); g.lineTo(w * 0.915, h / 2); g.lineTo(w / 2, h * 0.88); g.closePath(); g.fill();
+  g.fillStyle = '#002776'; g.beginPath(); g.arc(w / 2, h / 2, h * 0.25, 0, Math.PI * 2); g.fill();
+  g.save(); g.beginPath(); g.arc(w / 2, h / 2, h * 0.25, 0, Math.PI * 2); g.clip();
+  g.strokeStyle = '#ffffff'; g.lineWidth = h * 0.045;
+  g.beginPath(); g.arc(w / 2 - h * 0.12, h * 1.05, h * 0.62, -Math.PI * 0.62, -Math.PI * 0.26); g.stroke();
+  g.fillStyle = '#ffffff';
+  for (const [sx2, sy2] of [[0.45, 0.6], [0.52, 0.66], [0.56, 0.58], [0.48, 0.68], [0.42, 0.55], [0.58, 0.64]]){ g.beginPath(); g.arc(w * sx2, h * sy2, 1.8, 0, Math.PI * 2); g.fill(); }
+  g.restore();
+  return flagImg = c;
+}
+function drawFlag(x, base, t, sc){
+  const h = T * 3.3, fw = T * 1.5, fh = T * 1.05, top = base - h;
+  ctx.fillStyle = '#d5d9de'; ctx.fillRect(x - 2 * sc, top, 4 * sc, h);
+  ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(x, top, 4 * sc, 0, Math.PI * 2); ctx.fill();
+  const img = brazilFlag(), N = 24;
+  for (let i = 0; i < N; i++){
+    const f = i / N, dy = Math.sin(t * 4.5 - f * 6) * fh * 0.09 * f;
+    ctx.drawImage(img, img.width * f, 0, img.width / N + 1, img.height, x + 2 * sc + fw * f, top + T * 0.08 + dy, fw / N + 1, fh);
+  }
+}
+function drawToucan(t){
+  const P = 13, ph = (t % P) / P;
+  if (ph > 0.62) return;
+  const u = ph / 0.62, s = Math.max(0.8, T / 40);
+  const x = -60 * s + u * (W + 120 * s), y = groundY * 0.3 + Math.sin(u * 10) * T * 0.25;
+  const flap = Math.sin(t * 13);
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.rotate(Math.sin(u * 10 + 1.2) * 0.08);
+  /* tail and body */
+  ctx.fillStyle = '#121212';
+  ctx.beginPath(); ctx.moveTo(-14, -2); ctx.lineTo(-30, 2); ctx.lineTo(-28, 7); ctx.lineTo(-12, 5); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, 0, 16, 9, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#e8352f'; ctx.beginPath(); ctx.ellipse(-10, 6, 4, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+  /* white-yellow throat */
+  ctx.fillStyle = '#fff1b8'; ctx.beginPath(); ctx.ellipse(12, 0, 6.5, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+  /* big beak */
+  const bg = ctx.createLinearGradient(16, 0, 46, 0);
+  bg.addColorStop(0, '#ffcf3a'); bg.addColorStop(0.75, '#ff8a1f'); bg.addColorStop(1, '#111111');
+  ctx.fillStyle = bg;
+  ctx.beginPath(); ctx.moveTo(15, -6); ctx.quadraticCurveTo(34, -10, 46, -1); ctx.quadraticCurveTo(36, 3, 16, 3); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(16, -1); ctx.quadraticCurveTo(32, -2, 45, -1); ctx.stroke();
+  /* eye */
+  ctx.fillStyle = '#4fb6ff'; ctx.beginPath(); ctx.arc(14, -4, 2.6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#000000'; ctx.beginPath(); ctx.arc(14.4, -4, 1.3, 0, Math.PI * 2); ctx.fill();
+  /* flapping wing */
+  ctx.fillStyle = '#262626';
+  ctx.beginPath(); ctx.moveTo(-6, -3); ctx.lineTo(8, -3); ctx.lineTo(-4 + flap * 2, -3 - 16 * flap); ctx.closePath(); ctx.fill();
   ctx.restore();
 }
 
@@ -1045,6 +1233,7 @@ function drawBeach(t){
   }
   /* sea */
   const hz = groundY + camY * T * 0.25 - Math.min(T * 2.2, groundY * 0.42);
+  drawCorcovado(hz);
   const sea = ctx.createLinearGradient(0, hz, 0, groundY + camY * T);
   sea.addColorStop(0, '#1a8fb8'); sea.addColorStop(1, '#43c6d6');
   ctx.fillStyle = sea; ctx.fillRect(-30, hz, W + 60, H - hz + 60);
@@ -1073,6 +1262,7 @@ function drawBeach(t){
   for (let i = Math.floor(camX * par / 7) - 2; i < Math.floor(camX * par / 7) + W / (T * 7) + 3; i++){
     if (rnd(i + 99) < 0.25) continue;
     const bx = (i * 7 + rnd(i) * 3 - camX * par) * T, h = T * (3.1 + rnd(i + 5) * 1.4) / sc;
+    if (rnd(i + 50) < 0.17){ drawFlag(bx, gy - T * 0.3, t, sc); continue; }
     drawPalm(bx, gy - T * 0.3, h, rnd(i + 11) < 0.5 ? -1 : 1, t, sc);
   }
   /* sand */
@@ -1083,6 +1273,7 @@ function drawBeach(t){
     if (yy < H) { ctx.beginPath(); ctx.ellipse(xx, yy, T * 0.12, T * 0.035, 0, 0, Math.PI * 2); ctx.fill(); }
   }
   ctx.fillStyle = '#e2b46a'; ctx.fillRect(-30, gy - 1, W + 60, 3);
+  drawToucan(t);
 }
 
 function draw(t){
@@ -1093,6 +1284,8 @@ function draw(t){
   ctx.fillStyle = skyGrad; ctx.fillRect(-30, -30, W + 60, H + 60);
   for (const s of stars){ ctx.globalAlpha = s.a; ctx.fillStyle = '#fff4e0'; ctx.beginPath(); ctx.arc(s.x * W, s.y * groundY, s.r, 0, Math.PI * 2); ctx.fill(); }
   ctx.globalAlpha = 1;
+  drawAurora(t);
+  drawPlane(t);
 
   const sunY = groundY + camY * T * 0.2 - T * 1.2;
   const sg = ctx.createRadialGradient(W * 0.72, sunY, 0, W * 0.72, sunY, T * 2.6);
@@ -1100,7 +1293,9 @@ function draw(t){
   ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(W * 0.72, sunY, T * 2.6, 0, Math.PI * 2); ctx.fill();
 
   drawHills(0.15, 2.4, 1.0, 1.7, '#5b2d78');
+  drawWaterfalls(t);
   drawHills(0.35, 1.2, 0.8, 4.2, '#34205f');
+  drawWaterfallMist(t);
 
   const gy = sy(0);
   ctx.fillStyle = '#150e36'; ctx.fillRect(-30, gy, W + 60, H - gy + 60);
@@ -1269,7 +1464,7 @@ setLevel(levelIdx);
 requestAnimationFrame(frame);
 
 /* ---------- Update check: phones keep an old copy of the page, so ask the server for the newest version ---------- */
-const APP_VERSION = '1.8';
+const APP_VERSION = '1.9';
 let newVersion = null;
 function checkUpdate(){
   if (location.protocol !== 'https:' || !location.hostname.endsWith('github.io')) return;
